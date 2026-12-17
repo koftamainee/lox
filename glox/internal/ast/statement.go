@@ -20,9 +20,8 @@ type VarStatement struct {
 }
 
 type FunStatement struct {
-	Name   token.Token
-	Params []token.Token
-	Body   []Statement
+	Name     token.Token
+	Function FunExpression
 }
 
 type BlockStatement struct {

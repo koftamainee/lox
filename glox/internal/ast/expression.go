@@ -52,6 +52,11 @@ type CallExpression struct {
 	Arguments []Expression
 }
 
+type FunExpression struct {
+	Params []token.Token
+	Body   []Statement
+}
+
 func (e *BinaryExpression) expressionImpl()      {}
 func (e *GroupingExpression) expressionImpl()    {}
 func (e *LiteralExpression) expressionImpl()     {}
@@ -61,3 +66,4 @@ func (e *VariableExpression) expressionImpl()    {}
 func (e *AssignmentExpression) expressionImpl()  {}
 func (e *LogicalExpression) expressionImpl()     {}
 func (e *CallExpression) expressionImpl()        {}
+func (e *FunExpression) expressionImpl()         {}

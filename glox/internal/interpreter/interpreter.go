@@ -110,7 +110,7 @@ func (i *Interpreter) execReturnStmt(st *ast.ReturnStatement) error {
 }
 
 func (i *Interpreter) execFunStmt(st *ast.FunStatement) error {
-	function := loxFunction{Declaration: st}
+	function := loxFunction{Name: &st.Name, Function: &st.Function}
 	i.currentEnv.Define(st.Name.Lexeme, function)
 	return nil
 }
@@ -228,10 +228,16 @@ func (i *Interpreter) evaluateExpression(expr ast.Expression) (any, error) {
 		return i.evalLogicalExpr(e)
 	case *ast.CallExpression:
 		return i.evalCallExpr(e)
+	case *ast.FunExpression:
+		return i.evalFunExpr(e)
 
 	default:
 		return nil, errors.New("invalid expression type")
 	}
+}
+
+func (i *Interpreter) evalFunExpr(expr *ast.FunExpression) (any, error) {
+	return loxFunction{Name: nil, Function: expr}, nil
 }
 
 func (i *Interpreter) evalCallExpr(expr *ast.CallExpression) (any, error) {

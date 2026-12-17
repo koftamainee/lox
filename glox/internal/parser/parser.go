@@ -148,7 +148,8 @@ func (p *Parser) previous() token.Token {
 }
 
 func (p *Parser) declaration() ast.Statement {
-	if p.match(token.Fun) {
+	if p.check(token.Fun) && p.Tokens[p.current+1].TokenType == token.Identifier {
+		p.advance()
 		st, err := p.funDeclaration("function")
 		if err != nil {
 			p.sync()
@@ -184,46 +185,11 @@ func (p *Parser) funDeclaration(kind string) (ast.Statement, error) {
 		return nil, err
 	}
 
-	params := make([]token.Token, 0)
-	if !p.check(token.RightParen) {
-		for {
-			if len(params) >= 255 {
-				err := p.error(p.peek(), "Can't have more than 255 parameters")
-				if err != nil {
-					return nil, err
-				}
-			}
-
-			param, err := p.consume(token.Identifier, "Expect parameter name")
-			if err != nil {
-				return nil, err
-			}
-
-			params = append(params, param)
-
-			if !p.match(token.Comma) {
-				break
-			}
-		}
-	}
-
-	_, err = p.consume(token.RightParen, fmt.Sprintf("Expect ')' after %s parameters", kind))
+	function, err := p.finishFunction(kind)
 	if err != nil {
 		return nil, err
 	}
-
-	_, err = p.consume(token.LeftBrace, fmt.Sprintf("Expect '{' before %s body", kind))
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := p.block()
-	if err != nil {
-		return nil, err
-	}
-
-	return &ast.FunStatement{Name: name, Params: params, Body: body}, nil
-
+	return &ast.FunStatement{Name: name, Function: *function}, nil
 }
 
 func (p *Parser) varDeclaration() (ast.Statement, error) {
@@ -718,6 +684,9 @@ func (p *Parser) finishCall(callee ast.Expression) (ast.Expression, error) {
 }
 
 func (p *Parser) primary() (ast.Expression, error) {
+	if p.match(token.Fun) {
+		return p.funExpression()
+	}
 	if p.match(token.True) {
 		return &ast.LiteralExpression{Value: true}, nil
 	}
@@ -760,6 +729,55 @@ func (p *Parser) primary() (ast.Expression, error) {
 	}
 
 	return nil, p.error(p.peek(), "Expect expression.")
+}
+
+func (p *Parser) funExpression() (*ast.FunExpression, error) {
+	if _, err := p.consume(token.LeftParen, "Expect '(' after 'fun'"); err != nil {
+		return nil, err
+	}
+	return p.finishFunction("function")
+}
+
+func (p *Parser) finishFunction(kind string) (*ast.FunExpression, error) {
+	params := make([]token.Token, 0)
+	if !p.check(token.RightParen) {
+		for {
+			if len(params) >= 255 {
+				err := p.error(p.peek(), "Can't have more than 255 parameters")
+				if err != nil {
+					return nil, err
+				}
+			}
+
+			param, err := p.consume(token.Identifier, "Expect parameter name")
+			if err != nil {
+				return nil, err
+			}
+
+			params = append(params, param)
+
+			if !p.match(token.Comma) {
+				break
+			}
+		}
+	}
+
+	_, err := p.consume(token.RightParen, fmt.Sprintf("Expect ')' after %s parameters", kind))
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = p.consume(token.LeftBrace, fmt.Sprintf("Expect '{' before %s body", kind))
+	if err != nil {
+		return nil, err
+	}
+
+	body, err := p.block()
+	if err != nil {
+		return nil, err
+	}
+
+	return &ast.FunExpression{Params: params, Body: body}, nil
 }
 
 func (p *Parser) consume(token_type token.Type, message string) (token.Token, error) {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/koftamainee/lox/glox/internal/ast"
 	"github.com/koftamainee/lox/glox/internal/environment"
+	"github.com/koftamainee/lox/glox/internal/token"
 )
 
 // type LoxCallable interface {
@@ -14,17 +15,18 @@ import (
 // }
 
 type loxFunction struct {
-	Declaration *ast.FunStatement
+	Name     *token.Token
+	Function *ast.FunExpression
 }
 
 func (f loxFunction) Call(interpreter *Interpreter, args []any) (any, error) {
 	env := environment.New(interpreter.currentEnv)
 
-	for i, param := range f.Declaration.Params {
+	for i, param := range f.Function.Params {
 		env.Define(param.Lexeme, args[i])
 	}
 
-	block := ast.BlockStatement{Statements: f.Declaration.Body}
+	block := ast.BlockStatement{Statements: f.Function.Body}
 
 	err := interpreter.execBlockStmt(&block, env)
 	if err != nil {
@@ -39,9 +41,12 @@ func (f loxFunction) Call(interpreter *Interpreter, args []any) (any, error) {
 }
 
 func (f loxFunction) Arity() int {
-	return len(f.Declaration.Params)
+	return len(f.Function.Params)
 }
 
 func (f loxFunction) String() string {
-	return fmt.Sprintf("<fn %s>", f.Declaration.Name.Lexeme)
+	if f.Name != nil {
+		return fmt.Sprintf("<fn %s>", f.Name.Lexeme)
+	}
+	return "<fn lambda>"
 }

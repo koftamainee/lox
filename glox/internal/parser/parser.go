@@ -148,6 +148,14 @@ func (p *Parser) previous() token.Token {
 }
 
 func (p *Parser) declaration() ast.Statement {
+	if p.match(token.Class) {
+		class, err := p.classDeclaration()
+		if err != nil {
+			p.sync()
+			return nil
+		}
+		return class
+	}
 	if p.check(token.Fun) && p.Tokens[p.current+1].TokenType == token.Identifier {
 		p.advance()
 		st, err := p.funDeclaration("function")
@@ -172,6 +180,37 @@ func (p *Parser) declaration() ast.Statement {
 		return nil
 	}
 	return st
+}
+
+func (p *Parser) classDeclaration() (ast.Statement, error) {
+	name, err := p.consume(token.Identifier, "Expect class name")
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = p.consume(token.LeftBrace, "Expect '{' after class name")
+	if err != nil {
+		return nil, err
+	}
+
+	var methods = make([]ast.FunStatement, 0)
+
+	for !p.check(token.RightBrace) && !p.isAtEnd() {
+		function, err := p.funDeclaration("method")
+		if err != nil {
+			p.sync()
+			continue // continue scanning for the functions
+		}
+		method := function.(*ast.FunStatement)
+		methods = append(methods, *method)
+	}
+
+	_, err = p.consume(token.RightBrace, "Expect '}' after class body")
+	if err != nil {
+		return nil, err
+	}
+
+	return &ast.ClassStatement{Name: name, Methods: methods}, nil
 }
 
 func (p *Parser) funDeclaration(kind string) (ast.Statement, error) {

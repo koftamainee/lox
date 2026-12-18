@@ -46,6 +46,11 @@ type ReturnStatement struct {
 	Value         Expression
 }
 
+type ClassStatement struct {
+	Name    token.Token
+	Methods []FunStatement
+}
+
 func (e *ExpressionStatement) statementImpl() {}
 func (e *PrintStatement) statementImpl()      {}
 func (e *VarStatement) statementImpl()        {}
@@ -55,3 +60,4 @@ func (e *WhileStatement) statementImpl()      {}
 func (e *BreakStatement) statementImpl()      {}
 func (e *FunStatement) statementImpl()        {}
 func (e *ReturnStatement) statementImpl()     {}
+func (e *ClassStatement) statementImpl()     {}

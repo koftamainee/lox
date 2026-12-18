@@ -2,28 +2,28 @@ package interpreter
 
 import "fmt"
 
-type LoxClass struct {
+type loxClass struct {
 	name    string
 	methods map[string]loxFunction
 }
 
-func NewClass(name string, methods map[string]loxFunction) *LoxClass {
-	return &LoxClass{name: name, methods: methods}
+func NewClass(name string, methods map[string]loxFunction) *loxClass {
+	return &loxClass{name: name, methods: methods}
 }
 
-func (c *LoxClass) FindMethod(name string) (loxFunction, bool) {
+func (c *loxClass) FindMethod(name string) (loxFunction, bool) {
 	method, ok := c.methods[name]
 	return method, ok
 }
 
-func (c *LoxClass) String() string {
+func (c *loxClass) String() string {
 	return fmt.Sprintf("%s class", c.name)
 }
 
-func (c *LoxClass) Call(interpreter *Interpreter, args []any) (any, error) {
+func (c *loxClass) Call(interpreter *Interpreter, args []any) (any, error) {
 	return NewInstance(c), nil
 }
 
-func (c *LoxClass) Arity() int {
+func (c *loxClass) Arity() int {
 	return 0
 }

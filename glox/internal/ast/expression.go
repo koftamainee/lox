@@ -68,6 +68,10 @@ type SetExpression struct {
 	Value  Expression
 }
 
+type ThisExpression struct {
+	Keyword token.Token
+}
+
 func (e *BinaryExpression) expressionImpl()      {}
 func (e *GroupingExpression) expressionImpl()    {}
 func (e *LiteralExpression) expressionImpl()     {}
@@ -80,3 +84,4 @@ func (e *CallExpression) expressionImpl()        {}
 func (e *FunExpression) expressionImpl()         {}
 func (e *GetExpression) expressionImpl()         {}
 func (e *SetExpression) expressionImpl()         {}
+func (e *ThisExpression) expressionImpl()        {}

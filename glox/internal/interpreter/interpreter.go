@@ -106,7 +106,7 @@ func (i *Interpreter) execClassStmt(st *ast.ClassStatement) error {
 
 	methods := make(map[string]loxFunction)
 	for _, method := range st.Methods {
-		function := loxFunction{Name: &method.Name, Function: &method.Function}
+		function := loxFunction{closure: i.currentEnv, Name: &method.Name, Function: &method.Function}
 		methods[method.Name.Lexeme] = function
 	}
 
@@ -133,7 +133,7 @@ func (i *Interpreter) execReturnStmt(st *ast.ReturnStatement) error {
 }
 
 func (i *Interpreter) execFunStmt(st *ast.FunStatement) error {
-	function := &loxFunction{Name: &st.Name, Function: &st.Function}
+	function := &loxFunction{closure: i.currentEnv, Name: &st.Name, Function: &st.Function}
 	i.currentEnv.Define(st.Name.Lexeme, function)
 	return nil
 }
@@ -257,10 +257,16 @@ func (i *Interpreter) evaluateExpression(expr ast.Expression) (any, error) {
 		return i.evalGetExpr(e)
 	case *ast.SetExpression:
 		return i.evalSetExpr(e)
+	case *ast.ThisExpression:
+		return i.evalThisExpr(e)
 
 	default:
 		return nil, errors.New("invalid expression type")
 	}
+}
+
+func (i *Interpreter) evalThisExpr(expr *ast.ThisExpression) (any, error) {
+	return i.lookUpVariable(expr.Keyword, expr)
 }
 
 func (i *Interpreter) evalSetExpr(expr *ast.SetExpression) (any, error) {
@@ -269,7 +275,7 @@ func (i *Interpreter) evalSetExpr(expr *ast.SetExpression) (any, error) {
 		return nil, err
 	}
 
-	instance, ok := object.(*LoxInstance)
+	instance, ok := object.(*loxInstance)
 	if !ok {
 		return nil, RuntimeError{Token: expr.Name, Msg: "Only instances have fields."}
 	}
@@ -289,7 +295,7 @@ func (i *Interpreter) evalGetExpr(expr *ast.GetExpression) (any, error) {
 		return nil, err
 	}
 
-	instance, ok := object.(*LoxInstance)
+	instance, ok := object.(*loxInstance)
 	if !ok {
 		return nil, RuntimeError{Token: expr.Name, Msg: "Only instances have properties"}
 	}
@@ -298,7 +304,7 @@ func (i *Interpreter) evalGetExpr(expr *ast.GetExpression) (any, error) {
 }
 
 func (i *Interpreter) evalFunExpr(expr *ast.FunExpression) (any, error) {
-	return &loxFunction{Name: nil, Function: expr}, nil
+	return &loxFunction{closure: i.currentEnv, Name: nil, Function: expr}, nil
 }
 
 func (i *Interpreter) evalCallExpr(expr *ast.CallExpression) (any, error) {
@@ -382,12 +388,12 @@ func (i *Interpreter) evalVariableExpr(expr *ast.VariableExpression) (any, error
 	return i.lookUpVariable(expr.Name, expr)
 }
 
-func (i *Interpreter) resolveLookUpErrors(err error, expr *ast.VariableExpression) error {
+func (i *Interpreter) resolveLookUpErrors(err error, name token.Token) error {
 	if err != nil {
 		if errors.Is(err, environment.ErrUndefined) {
-			return i.error(expr.Name, "Accessing undefined variable. Please assign value to it")
+			return i.error(name, "Accessing undefined variable. Please assign value to it")
 		} else if errors.Is(err, environment.ErrUndeclared) {
-			return i.error(expr.Name, "Accessing undeclared variable.")
+			return i.error(name, "Accessing undeclared variable.")
 		}
 		// NOTE(koftamainee): propagating all possible internal errors
 		return err
@@ -399,10 +405,10 @@ func (i *Interpreter) lookUpVariable(name token.Token, expr ast.Expression) (any
 	distance, local := i.locals[expr]
 	if local {
 		value, err := i.currentEnv.GetAt(distance, name.Lexeme)
-		return value, i.resolveLookUpErrors(err, expr.(*ast.VariableExpression))
+		return value, i.resolveLookUpErrors(err, name)
 	} else {
 		value, err := i.globals.Get(name)
-		return value, i.resolveLookUpErrors(err, expr.(*ast.VariableExpression))
+		return value, i.resolveLookUpErrors(err, name)
 	}
 }
 

@@ -58,7 +58,6 @@ func (l *Lox) runTokens(tokens []token.Token) {
 	l.interpreter.Interpret(statements)
 }
 
-// RunPromptInput returns false when the REPL should read a continuation line.
 func (l *Lox) RunPromptInput(source string) bool {
 	lex := lexer.New(source, l.ErrorReporter)
 	tokens, complete := lex.ScanPromptTokens()
@@ -111,6 +110,12 @@ func (l *Lox) evaluateTokens(tokens []token.Token) {
 	parse := parser.New(tokens, l.ErrorReporter)
 	expr := parse.ParseExpression()
 
+	if l.ErrorReporter.HadError {
+		return
+	}
+
+	res := resolver.New(l.interpreter, l.ErrorReporter)
+	res.ResolveExpression(expr)
 	if l.ErrorReporter.HadError {
 		return
 	}

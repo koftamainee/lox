@@ -733,6 +733,9 @@ func (p *Parser) finishCall(callee ast.Expression) (ast.Expression, error) {
 }
 
 func (p *Parser) primary() (ast.Expression, error) {
+	if p.match(token.This) {
+		return &ast.ThisExpression{Keyword: p.previous()}, nil
+	}
 	if p.match(token.Fun) {
 		return p.funExpression()
 	}

@@ -9,11 +9,17 @@ import (
 )
 
 type functionKind int
+type classKind int
 
 const (
-	none functionKind = iota
+	notFunction functionKind = iota
 	function
 	method
+)
+
+const (
+	notClass = iota
+	class
 )
 
 type Resolver struct {
@@ -21,10 +27,16 @@ type Resolver struct {
 	scopes          data.Stack[map[string]bool]
 	errors          errrp.ErrorReporter
 	currentFunction functionKind
+	currentClass    classKind
 }
 
 func New(interpreter interpreter.Interpreter, errors errrp.ErrorReporter) Resolver {
-	return Resolver{interpreter: interpreter, errors: errors, currentFunction: none}
+	return Resolver{
+		interpreter:     interpreter,
+		errors:          errors,
+		currentFunction: notFunction,
+		currentClass:    notClass,
+	}
 }
 
 func (r *Resolver) Resolve(statements []ast.Statement) {
@@ -62,7 +74,7 @@ func (r *Resolver) resolveStatement(st ast.Statement) {
 	}
 }
 
-func (r *Resolver) resolveExpression(expr ast.Expression) {
+func (r *Resolver) ResolveExpression(expr ast.Expression) {
 	switch e := expr.(type) {
 	case *ast.GroupingExpression:
 		r.resolveGroupingExpr(e)
@@ -86,6 +98,9 @@ func (r *Resolver) resolveExpression(expr ast.Expression) {
 		r.resolveGetExpr(e)
 	case *ast.SetExpression:
 		r.resolveSetExpr(e)
+	case *ast.ThisExpression:
+		r.resolveThisExpr(e)
+
 	// no-op
 	case *ast.LiteralExpression:
 
@@ -101,23 +116,23 @@ func (r *Resolver) resolveBlockStmt(stmt *ast.BlockStatement) {
 }
 
 func (r *Resolver) resolveExpressionStmt(s *ast.ExpressionStatement) {
-	r.resolveExpression(s.Expr)
+	r.ResolveExpression(s.Expr)
 }
 
 func (r *Resolver) resolvePrintStmt(s *ast.PrintStatement) {
-	r.resolveExpression(s.Expr)
+	r.ResolveExpression(s.Expr)
 }
 
 func (r *Resolver) resolveVarStmt(s *ast.VarStatement) {
 	r.declare(s.Name)
 	if s.Initializer != nil {
-		r.resolveExpression(s.Initializer)
+		r.ResolveExpression(s.Initializer)
 	}
 	r.define(s.Name)
 }
 
 func (r *Resolver) resolveIfStmt(s *ast.IfStatement) {
-	r.resolveExpression(s.Condition)
+	r.ResolveExpression(s.Condition)
 	r.resolveStatement(s.ThenBranch)
 	if s.ElseBranch != nil {
 		r.resolveStatement(s.ElseBranch)
@@ -125,7 +140,7 @@ func (r *Resolver) resolveIfStmt(s *ast.IfStatement) {
 }
 
 func (r *Resolver) resolveWhileStmt(s *ast.WhileStatement) {
-	r.resolveExpression(s.Condition)
+	r.ResolveExpression(s.Condition)
 	r.resolveStatement(s.Body)
 }
 
@@ -137,41 +152,51 @@ func (r *Resolver) resolveFunStmt(s *ast.FunStatement) {
 }
 
 func (r *Resolver) resolveReturnStmt(s *ast.ReturnStatement) {
-	if r.currentFunction == none {
+	if r.currentFunction == notFunction {
 		r.errors.ErrorAt(s.ReturnKeyword, "Can't return from top-level code.")
 	}
 	if s.Value != nil {
-		r.resolveExpression(s.Value)
+		r.ResolveExpression(s.Value)
 	}
 }
 
 func (r *Resolver) resolveClassStmt(s *ast.ClassStatement) {
+	enclosingClass := r.currentClass
+	r.currentClass = class
+
 	r.declare(s.Name)
 	r.define(s.Name)
+
+	r.beginScope()
+	scope, _ := r.scopes.Peek()
+	scope["this"] = true
 
 	for _, m := range s.Methods {
 		r.resolveFunction(&m, method)
 	}
+
+	r.endScope()
+	r.currentClass = enclosingClass
 }
 
 func (r *Resolver) resolveGroupingExpr(e *ast.GroupingExpression) {
-	r.resolveExpression(e.Expr)
+	r.ResolveExpression(e.Expr)
 }
 
 func (r *Resolver) resolveBinaryExpr(e *ast.BinaryExpression) {
-	r.resolveExpression(e.Left)
-	r.resolveExpression(e.Right)
+	r.ResolveExpression(e.Left)
+	r.ResolveExpression(e.Right)
 }
 
 func (r *Resolver) resolveUnaryExpr(e *ast.UnaryExpression) {
-	r.resolveExpression(e.Operand)
+	r.ResolveExpression(e.Operand)
 }
 
 func (r *Resolver) resolveConditionalExpr(e *ast.ConditionalExpression) {
-	r.resolveExpression(e.Condition)
-	r.resolveExpression(e.Then)
+	r.ResolveExpression(e.Condition)
+	r.ResolveExpression(e.Then)
 	if e.Else != nil {
-		r.resolveExpression(e.Else)
+		r.ResolveExpression(e.Else)
 	}
 }
 
@@ -188,19 +213,19 @@ func (r *Resolver) resolveVariableExpr(e *ast.VariableExpression) {
 }
 
 func (r *Resolver) resolveAssignmentExpr(e *ast.AssignmentExpression) {
-	r.resolveExpression(e.Value)
+	r.ResolveExpression(e.Value)
 	r.resolveLocal(e, e.Name)
 }
 
 func (r *Resolver) resolveLogicalExpr(e *ast.LogicalExpression) {
-	r.resolveExpression(e.Left)
-	r.resolveExpression(e.Right)
+	r.ResolveExpression(e.Left)
+	r.ResolveExpression(e.Right)
 }
 
 func (r *Resolver) resolveCallExpr(e *ast.CallExpression) {
-	r.resolveExpression(e.Callee)
+	r.ResolveExpression(e.Callee)
 	for _, arg := range e.Arguments {
-		r.resolveExpression(arg)
+		r.ResolveExpression(arg)
 	}
 }
 
@@ -214,12 +239,20 @@ func (r *Resolver) resolveFunExpr(e *ast.FunExpression) {
 }
 
 func (r *Resolver) resolveGetExpr(e *ast.GetExpression) {
-	r.resolveExpression(e.Object)
+	r.ResolveExpression(e.Object)
 }
 
 func (r *Resolver) resolveSetExpr(e *ast.SetExpression) {
-	r.resolveExpression(e.Object)
-	r.resolveExpression(e.Value)
+	r.ResolveExpression(e.Object)
+	r.ResolveExpression(e.Value)
+}
+
+func (r *Resolver) resolveThisExpr(e *ast.ThisExpression) {
+	if r.currentClass == notClass {
+		r.errors.ErrorAt(e.Keyword, "Can't use 'this' outside of a class")
+		return
+	}
+	r.resolveLocal(e, e.Keyword)
 }
 
 func (r *Resolver) beginScope() {

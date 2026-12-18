@@ -15,12 +15,13 @@ import (
 // }
 
 type loxFunction struct {
+	closure  *environment.Environment
 	Name     *token.Token
 	Function *ast.FunExpression
 }
 
-func (f loxFunction) Call(interpreter *Interpreter, args []any) (any, error) {
-	env := environment.New(interpreter.currentEnv)
+func (f *loxFunction) Call(interpreter *Interpreter, args []any) (any, error) {
+	env := environment.New(f.closure)
 
 	for i, param := range f.Function.Params {
 		env.Define(param.Lexeme, args[i])
@@ -40,11 +41,17 @@ func (f loxFunction) Call(interpreter *Interpreter, args []any) (any, error) {
 	return nil, nil // returns nothing, no errors
 }
 
-func (f loxFunction) Arity() int {
+func (f *loxFunction) Bind(object *loxInstance) *loxFunction {
+	env := environment.New(f.closure)
+	env.Define("this", object)
+	return &loxFunction{Name: f.Name, Function: f.Function, closure: env}
+}
+
+func (f *loxFunction) Arity() int {
 	return len(f.Function.Params)
 }
 
-func (f loxFunction) String() string {
+func (f *loxFunction) String() string {
 	if f.Name != nil {
 		return fmt.Sprintf("<fn %s>", f.Name.Lexeme)
 	}

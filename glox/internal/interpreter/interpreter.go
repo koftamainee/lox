@@ -93,10 +93,27 @@ func (i *Interpreter) executeStatement(st ast.Statement) error {
 		return i.execFunStmt(s)
 	case *ast.ReturnStatement:
 		return i.execReturnStmt(s)
+	case *ast.ClassStatement:
+		return i.execClassStmt(s)
 
 	default:
 		return errors.New("invalid statement type")
 	}
+}
+
+func (i *Interpreter) execClassStmt(st *ast.ClassStatement) error {
+	i.currentEnv.Declare(st.Name.Lexeme)
+
+	methods := make(map[string]loxFunction)
+	for _, method := range st.Methods {
+		function := loxFunction{Name: &method.Name, Function: &method.Function}
+		methods[method.Name.Lexeme] = function
+	}
+
+	class := NewClass(st.Name.Lexeme, methods)
+
+	i.currentEnv.Define(st.Name.Lexeme, class)
+	return nil
 }
 
 func (i *Interpreter) execReturnStmt(st *ast.ReturnStatement) error {
@@ -116,7 +133,7 @@ func (i *Interpreter) execReturnStmt(st *ast.ReturnStatement) error {
 }
 
 func (i *Interpreter) execFunStmt(st *ast.FunStatement) error {
-	function := loxFunction{Name: &st.Name, Function: &st.Function}
+	function := &loxFunction{Name: &st.Name, Function: &st.Function}
 	i.currentEnv.Define(st.Name.Lexeme, function)
 	return nil
 }
@@ -236,14 +253,52 @@ func (i *Interpreter) evaluateExpression(expr ast.Expression) (any, error) {
 		return i.evalCallExpr(e)
 	case *ast.FunExpression:
 		return i.evalFunExpr(e)
+	case *ast.GetExpression:
+		return i.evalGetExpr(e)
+	case *ast.SetExpression:
+		return i.evalSetExpr(e)
 
 	default:
 		return nil, errors.New("invalid expression type")
 	}
 }
 
+func (i *Interpreter) evalSetExpr(expr *ast.SetExpression) (any, error) {
+	object, err := i.evaluateExpression(expr.Object)
+	if err != nil {
+		return nil, err
+	}
+
+	instance, ok := object.(*LoxInstance)
+	if !ok {
+		return nil, RuntimeError{Token: expr.Name, Msg: "Only instances have fields."}
+	}
+
+	value, err := i.evaluateExpression(expr.Value)
+	if err != nil {
+		return nil, err
+	}
+
+	instance.Set(expr.Name, value)
+	return value, nil
+}
+
+func (i *Interpreter) evalGetExpr(expr *ast.GetExpression) (any, error) {
+	object, err := i.evaluateExpression(expr.Object)
+	if err != nil {
+		return nil, err
+	}
+
+	instance, ok := object.(*LoxInstance)
+	if !ok {
+		return nil, RuntimeError{Token: expr.Name, Msg: "Only instances have properties"}
+	}
+
+	return instance.Get(expr.Name)
+}
+
 func (i *Interpreter) evalFunExpr(expr *ast.FunExpression) (any, error) {
-	return loxFunction{Name: nil, Function: expr}, nil
+	return &loxFunction{Name: nil, Function: expr}, nil
 }
 
 func (i *Interpreter) evalCallExpr(expr *ast.CallExpression) (any, error) {

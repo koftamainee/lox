@@ -536,12 +536,16 @@ func (p *Parser) assignment() (ast.Expression, error) {
 			return nil, err
 		}
 
-		e, ok := expr.(*ast.VariableExpression)
-		if !ok {
-			return nil, p.error(equals, "Variable expected as an assignment target")
+		switch e := expr.(type) {
+		case *ast.VariableExpression:
+			return &ast.AssignmentExpression{Name: e.Name, Value: value}, nil
+		case *ast.GetExpression:
+			return &ast.SetExpression{Name: e.Name, Object: e.Object, Value: value}, nil
+
+		default:
+			return nil, p.error(equals, "Variable or get expression expected as an assignment target")
 		}
 
-		return &ast.AssignmentExpression{Name: e.Name, Value: value}, nil
 	}
 
 	return expr, nil
@@ -685,6 +689,12 @@ func (p *Parser) call() (ast.Expression, error) {
 			if err != nil {
 				return nil, err
 			}
+		} else if p.match(token.Dot) {
+			name, err := p.consume(token.Identifier, "Expect property name after '.'.")
+			if err != nil {
+				return nil, err
+			}
+			expr = &ast.GetExpression{Object: expr, Name: name}
 		} else {
 			break
 		}

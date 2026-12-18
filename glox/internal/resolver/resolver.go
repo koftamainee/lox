@@ -13,6 +13,7 @@ type functionKind int
 const (
 	none functionKind = iota
 	function
+	method
 )
 
 type Resolver struct {
@@ -50,6 +51,8 @@ func (r *Resolver) resolveStatement(st ast.Statement) {
 		r.resolveFunStmt(s)
 	case *ast.ReturnStatement:
 		r.resolveReturnStmt(s)
+	case *ast.ClassStatement:
+		r.resolveClassStmt(s)
 
 	// no-op
 	case *ast.BreakStatement:
@@ -79,7 +82,10 @@ func (r *Resolver) resolveExpression(expr ast.Expression) {
 		r.resolveCallExpr(e)
 	case *ast.FunExpression:
 		r.resolveFunExpr(e)
-
+	case *ast.GetExpression:
+		r.resolveGetExpr(e)
+	case *ast.SetExpression:
+		r.resolveSetExpr(e)
 	// no-op
 	case *ast.LiteralExpression:
 
@@ -139,6 +145,15 @@ func (r *Resolver) resolveReturnStmt(s *ast.ReturnStatement) {
 	}
 }
 
+func (r *Resolver) resolveClassStmt(s *ast.ClassStatement) {
+	r.declare(s.Name)
+	r.define(s.Name)
+
+	for _, m := range s.Methods {
+		r.resolveFunction(&m, method)
+	}
+}
+
 func (r *Resolver) resolveGroupingExpr(e *ast.GroupingExpression) {
 	r.resolveExpression(e.Expr)
 }
@@ -190,7 +205,21 @@ func (r *Resolver) resolveCallExpr(e *ast.CallExpression) {
 }
 
 func (r *Resolver) resolveFunExpr(e *ast.FunExpression) {
+	enclosingFunction := r.currentFunction
+	r.currentFunction = function
+
 	r.Resolve(e.Body)
+
+	r.currentFunction = enclosingFunction
+}
+
+func (r *Resolver) resolveGetExpr(e *ast.GetExpression) {
+	r.resolveExpression(e.Object)
+}
+
+func (r *Resolver) resolveSetExpr(e *ast.SetExpression) {
+	r.resolveExpression(e.Object)
+	r.resolveExpression(e.Value)
 }
 
 func (r *Resolver) beginScope() {

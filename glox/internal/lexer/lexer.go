@@ -13,6 +13,9 @@ type Lexer struct {
 	tokens []token.Token
 	errors errrp.ErrorReporter
 
+	prompt     bool
+	incomplete bool
+
 	start   int
 	current int
 	line    int
@@ -27,6 +30,20 @@ func New(source string, errors errrp.ErrorReporter) Lexer {
 		current: 0,
 		line:    1,
 	}
+}
+
+func (l *Lexer) ScanPromptTokens() ([]token.Token, bool) {
+	l.prompt = true
+	tokens := l.ScanTokens()
+	return tokens, !l.incomplete
+}
+
+func (l *Lexer) unterminated(message string) {
+	if l.prompt {
+		l.incomplete = true
+		return
+	}
+	l.errors.Error(l.line, message)
 }
 
 func (l *Lexer) ScanTokens() []token.Token {
@@ -138,7 +155,7 @@ func (l *Lexer) string() {
 	}
 
 	if l.isAtEnd() {
-		l.errors.Error(l.line, "Unterminated string")
+		l.unterminated("Unterminated string")
 		return
 	}
 
@@ -190,7 +207,7 @@ func (l *Lexer) multilineComment() {
 
 	for depth > 0 {
 		if l.isAtEnd() {
-			l.errors.Error(l.line, "Unterminated comment.")
+			l.unterminated("Unterminated comment.")
 			return
 		}
 		if l.peek() == '/' && l.peekNext() == '*' {

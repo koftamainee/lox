@@ -57,6 +57,17 @@ type FunExpression struct {
 	Body   []Statement
 }
 
+type GetExpression struct {
+	Object Expression
+	Name   token.Token
+}
+
+type SetExpression struct {
+	Object Expression
+	Name   token.Token
+	Value  Expression
+}
+
 func (e *BinaryExpression) expressionImpl()      {}
 func (e *GroupingExpression) expressionImpl()    {}
 func (e *LiteralExpression) expressionImpl()     {}
@@ -67,3 +78,5 @@ func (e *AssignmentExpression) expressionImpl()  {}
 func (e *LogicalExpression) expressionImpl()     {}
 func (e *CallExpression) expressionImpl()        {}
 func (e *FunExpression) expressionImpl()         {}
+func (e *GetExpression) expressionImpl()         {}
+func (e *SetExpression) expressionImpl()         {}

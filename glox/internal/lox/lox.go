@@ -37,8 +37,10 @@ func New() Lox {
 
 func (l *Lox) Run(bytes string) {
 	lex := lexer.New(bytes, l.ErrorReporter)
-	tokens := lex.ScanTokens()
+	l.runTokens(lex.ScanTokens())
+}
 
+func (l *Lox) runTokens(tokens []token.Token) {
 	parse := parser.New(tokens, l.ErrorReporter)
 	statements := parse.Parse()
 
@@ -56,10 +58,56 @@ func (l *Lox) Run(bytes string) {
 	l.interpreter.Interpret(statements)
 }
 
-func (l *Lox) EvaluateExpression(bytes string) {
-	lex := lexer.New(bytes, l.ErrorReporter)
-	tokens := lex.ScanTokens()
+// RunPromptInput returns false when the REPL should read a continuation line.
+func (l *Lox) RunPromptInput(source string) bool {
+	lex := lexer.New(source, l.ErrorReporter)
+	tokens, complete := lex.ScanPromptTokens()
+	if l.ErrorReporter.HadError {
+		return true
+	}
+	if !complete {
+		return false
+	}
+	if len(tokens) == 1 {
+		return true
+	}
 
+	var closing []token.Type
+	for _, t := range tokens {
+		switch t.TokenType {
+		case token.LeftBrace:
+			closing = append(closing, token.RightBrace)
+		case token.LeftParen:
+			closing = append(closing, token.RightParen)
+		case token.RightParen, token.RightBrace:
+			if len(closing) == 0 || closing[len(closing)-1] != t.TokenType {
+				l.ErrorReporter.ErrorAt(t, "Unexpected closing delimiter.")
+				return true
+			}
+			closing = closing[:len(closing)-1]
+		}
+	}
+	if len(closing) > 0 {
+		return false
+	}
+
+	statement := tokens[len(tokens)-2].TokenType == token.Semicolon
+	switch tokens[0].TokenType {
+	case token.Class, token.Var, token.LeftBrace, token.If, token.While,
+		token.For, token.Print, token.Break, token.Return:
+		statement = true
+	case token.Fun:
+		statement = statement || tokens[1].TokenType == token.Identifier
+	}
+	if statement {
+		l.runTokens(tokens)
+	} else {
+		l.evaluateTokens(tokens)
+	}
+	return true
+}
+
+func (l *Lox) evaluateTokens(tokens []token.Token) {
 	parse := parser.New(tokens, l.ErrorReporter)
 	expr := parse.ParseExpression()
 
@@ -96,11 +144,7 @@ func (r *LoxErrorReporter) InternalError(message string) {
 }
 
 func (r *LoxErrorReporter) RuntimeError(t token.Token, message string) {
-	if t.TokenType == token.EOF {
-		r.report(t.Line, "at end", message)
-	} else {
-		r.report(t.Line, fmt.Sprintf("at '%s'", t.Lexeme), message)
-	}
+	fmt.Fprintf(os.Stderr, "[line %d] Runtime error: %s\n", t.Line, message)
 	r.HadRuntimeError = true
 }
 

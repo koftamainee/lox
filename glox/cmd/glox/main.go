@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/chzyer/readline"
 	"github.com/koftamainee/lox/glox/internal/lox"
@@ -60,18 +59,20 @@ func runPrompt(lox *lox.Lox) {
 	}
 	defer rl.Close()
 
+	var source string
 	for {
 		line, err := rl.Readline()
 		if err != nil {
 			fmt.Println("see you soon~")
 			break
 		}
-		trimmed := strings.Trim(line, " \t\r\n")
-		if strings.HasSuffix(trimmed, ";") {
-			lox.Run(trimmed)
-		} else {
-			lox.EvaluateExpression(trimmed)
+		source += line + "\n"
+		if !lox.RunPromptInput(source) {
+			rl.SetPrompt("... ")
+			continue
 		}
+		source = ""
+		rl.SetPrompt("> ")
 		lox.ErrorReporter.HadError = false
 		lox.ErrorReporter.HadRuntimeError = false
 	}

@@ -15,6 +15,7 @@ const (
 	notFunction functionKind = iota
 	function
 	method
+	initializer
 )
 
 const (
@@ -154,8 +155,13 @@ func (r *Resolver) resolveFunStmt(s *ast.FunStatement) {
 func (r *Resolver) resolveReturnStmt(s *ast.ReturnStatement) {
 	if r.currentFunction == notFunction {
 		r.errors.ErrorAt(s.ReturnKeyword, "Can't return from top-level code.")
+		return
 	}
 	if s.Value != nil {
+		if r.currentFunction == initializer {
+			r.errors.ErrorAt(s.ReturnKeyword, "Can't return value from initializer.")
+			return
+		}
 		r.ResolveExpression(s.Value)
 	}
 }
@@ -172,7 +178,11 @@ func (r *Resolver) resolveClassStmt(s *ast.ClassStatement) {
 	scope["this"] = true
 
 	for _, m := range s.Methods {
-		r.resolveFunction(&m, method)
+		kind := method
+		if m.Name.Lexeme == "init" {
+			kind = initializer
+		}
+		r.resolveFunction(&m, kind)
 	}
 
 	r.endScope()

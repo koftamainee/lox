@@ -106,7 +106,8 @@ func (i *Interpreter) execClassStmt(st *ast.ClassStatement) error {
 
 	methods := make(map[string]loxFunction)
 	for _, method := range st.Methods {
-		function := loxFunction{closure: i.currentEnv, Name: &method.Name, Function: &method.Function}
+		isInitializer := method.Name.Lexeme == "init"
+		function := loxFunction{closure: i.currentEnv, Name: &method.Name, Function: &method.Function, isInitializer: isInitializer}
 		methods[method.Name.Lexeme] = function
 	}
 
@@ -133,7 +134,7 @@ func (i *Interpreter) execReturnStmt(st *ast.ReturnStatement) error {
 }
 
 func (i *Interpreter) execFunStmt(st *ast.FunStatement) error {
-	function := &loxFunction{closure: i.currentEnv, Name: &st.Name, Function: &st.Function}
+	function := &loxFunction{closure: i.currentEnv, Name: &st.Name, Function: &st.Function, isInitializer: false}
 	i.currentEnv.Define(st.Name.Lexeme, function)
 	return nil
 }
@@ -304,7 +305,7 @@ func (i *Interpreter) evalGetExpr(expr *ast.GetExpression) (any, error) {
 }
 
 func (i *Interpreter) evalFunExpr(expr *ast.FunExpression) (any, error) {
-	return &loxFunction{closure: i.currentEnv, Name: nil, Function: expr}, nil
+	return &loxFunction{closure: i.currentEnv, Name: nil, Function: expr, isInitializer: false}, nil
 }
 
 func (i *Interpreter) evalCallExpr(expr *ast.CallExpression) (any, error) {

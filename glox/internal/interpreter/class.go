@@ -21,9 +21,21 @@ func (c *loxClass) String() string {
 }
 
 func (c *loxClass) Call(interpreter *Interpreter, args []any) (any, error) {
-	return NewInstance(c), nil
+	instance := NewInstance(c)
+	initializer, found := c.FindMethod("init")
+	if found {
+		_, err := initializer.Bind(instance).Call(interpreter, args)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return instance, nil
 }
 
 func (c *loxClass) Arity() int {
+	initializer, found := c.FindMethod("init")
+	if found {
+		return initializer.Arity()
+	}
 	return 0
 }

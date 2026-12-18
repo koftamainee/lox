@@ -15,9 +15,10 @@ import (
 // }
 
 type loxFunction struct {
-	closure  *environment.Environment
-	Name     *token.Token
-	Function *ast.FunExpression
+	closure       *environment.Environment
+	Name          *token.Token
+	Function      *ast.FunExpression
+	isInitializer bool
 }
 
 func (f *loxFunction) Call(interpreter *Interpreter, args []any) (any, error) {
@@ -38,13 +39,17 @@ func (f *loxFunction) Call(interpreter *Interpreter, args []any) (any, error) {
 		return nil, err // returns nothing, error
 	}
 
+	if f.isInitializer {
+		return f.closure.GetAt(0, "this")
+	}
+
 	return nil, nil // returns nothing, no errors
 }
 
 func (f *loxFunction) Bind(object *loxInstance) *loxFunction {
 	env := environment.New(f.closure)
 	env.Define("this", object)
-	return &loxFunction{Name: f.Name, Function: f.Function, closure: env}
+	return &loxFunction{Name: f.Name, Function: f.Function, closure: env, isInitializer: f.isInitializer}
 }
 
 func (f *loxFunction) Arity() int {

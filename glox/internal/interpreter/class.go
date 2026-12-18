@@ -11,11 +11,15 @@ type loxClass struct {
 	visibility map[string]bool
 	name       string
 	methods    map[string]loxFunction
+	superclass *loxClass
 }
 
-func NewClass(name string, methods, staticMethods map[string]loxFunction) *loxClass {
+func NewClass(name string, methods, staticMethods map[string]loxFunction, superclass *loxClass) *loxClass {
 	metaclass := &loxClass{name: name + " metaclass", methods: staticMethods}
-	class := &loxClass{loxInstance: NewInstance(metaclass), name: name, methods: methods}
+	if superclass != nil {
+		metaclass.superclass = superclass.loxInstance.class
+	}
+	class := &loxClass{loxInstance: NewInstance(metaclass), name: name, methods: methods, superclass: superclass}
 	for _, side := range []*loxClass{class, metaclass} {
 		side.owner = class
 		side.visibility = make(map[string]bool)
@@ -28,8 +32,20 @@ func (c *loxClass) Get(name token.Token, caller *loxClass) (any, error) {
 }
 
 func (c *loxClass) FindMethod(name string) (loxFunction, bool) {
-	method, ok := c.methods[name]
-	return method, ok
+	if declaring := c.memberClass(name); declaring != nil {
+		method, ok := declaring.methods[name]
+		return method, ok
+	}
+	return loxFunction{}, false
+}
+
+func (c *loxClass) memberClass(name string) *loxClass {
+	for current := c; current != nil; current = current.superclass {
+		if _, declared := current.visibility[name]; declared {
+			return current
+		}
+	}
+	return nil
 }
 
 func (c *loxClass) String() string {

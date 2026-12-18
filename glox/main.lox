@@ -1,22 +1,106 @@
+var interactive = true;
+var customer = "Guest";
+if (interactive) {
+  print "What name should I put on the order?";
+  customer = input() or customer;
+}
+
+var portions = 3;
+var grams = (100 + 50) * portions;
+print grams;
+print grams / portions - 10;
+print -portions;
+var inStock = portions > 0 and portions <= 6;
+if (inStock and !(customer == nil)) {
+  print "Order accepted for " + customer;
+} else {
+  print "Order on hold";
+}
+print portions >= 3 ? "Large box" : "Small box";
+
+var stage = "ordering";
+{
+  var stage = "mixing";
+  print stage;
+}
+print stage;
+print (stage = "baking", stage);
+
+for (var n = 1; n <= portions; n = n + 1) {
+  print n;
+}
+var temperature = 150;
+while (true) {
+  if (temperature >= 180) break;
+  temperature = temperature + 10;
+}
+print temperature;
+
+fun factorial(n) {
+  if (n < 2) return 1;
+  return n * factorial(n - 1);
+}
+print factorial(4);
+
+fun apply(f, value) { return f(value); }
+fun makeTicket(first) {
+  var next = first;
+  fun take() {
+    next = next + 1;
+    return next;
+  }
+  return take;
+}
+var ticket = makeTicket(100);
+print ticket();
+print ticket();
+fun square(n) { return n * n; }
+print apply(square, portions);
+var ring = fun() { print "Time to take the cake out of the oven!"; };
+ring();
+
 class Cake {
   var flavor;
   pub var label;
+  pub class var bakery;
+  class var baked;
 
-  pub init() {
-    var adjective = "delicious";
-    this.flavor = "German chocolate";
-    print "The " + this.description() + " cake is " + adjective + "!";
+  pub init(flavor) {
+    this.flavor = flavor;
+    this.label = "No inscription";
   }
 
-  description() {
-    return this.flavor;
-  }
+  filling() { return this.flavor; }
+  pub describe() { return this.label + ": " + this.filling(); }
 
-  pub class bake() {
-    return Cake();
+  class countOne() { this.baked = (this.baked or 0) + 1; }
+  pub class count() { return this.baked; }
+  pub class bake(flavor) {
+    this.countOne();
+    return this(flavor);
   }
 }
 
-var cake = Cake.bake();
-cake.label = "Birthday";
-print cake.label;
+class BirthdayCake < Cake {
+  pub describe() { return super.describe() + " with candles"; }
+}
+class ChocolateCake < BirthdayCake {}
+
+Cake.bakery = "Bakery";
+print Cake.bakery;
+var cake = Cake.bake("vanilla");
+var birthday = ChocolateCake("chocolate");
+birthday.label = "Happy birthday";
+print cake.describe();
+var description = birthday.describe;
+print description();
+print cake != birthday;
+print Cake.count();
+
+class Receipt {
+  init() { this.number = ticket(); }
+  pub class issue() { return Receipt(); }
+  pub serial() { return this.number; }
+}
+print Receipt.issue().serial();
+print clock();

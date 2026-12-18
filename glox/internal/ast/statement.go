@@ -54,9 +54,10 @@ type FieldDeclaration struct {
 }
 
 type ClassStatement struct {
-	Fields  []FieldDeclaration
-	Name    token.Token
-	Methods []FunStatement
+	Fields     []FieldDeclaration
+	Name       token.Token
+	Methods    []FunStatement
+	Superclass *VariableExpression
 }
 
 func (e *ExpressionStatement) statementImpl() {}

@@ -40,7 +40,7 @@ func (i *loxInstance) getProperty(name token.Token, receiver loxObject, caller *
 			return method.Bind(receiver), nil
 		}
 
-		if _, declared := i.class.visibility[name.Lexeme]; declared {
+		if i.class.memberClass(name.Lexeme) != nil {
 			return nil, nil
 		}
 		return nil, RuntimeError{Token: name, Msg: fmt.Sprintf("Undefined property '%s'", name.Lexeme)}
@@ -58,7 +58,11 @@ func (i *loxInstance) Set(name token.Token, value any, caller *loxClass) error {
 }
 
 func (i *loxInstance) checkAccess(name token.Token, caller *loxClass) error {
-	if caller != i.class.owner && !i.class.visibility[name.Lexeme] {
+	declaring := i.class.memberClass(name.Lexeme)
+	if declaring == nil {
+		declaring = i.class
+	}
+	if caller != declaring.owner && !declaring.visibility[name.Lexeme] {
 		return RuntimeError{Token: name, Msg: fmt.Sprintf("Cannot access private member '%s'", name.Lexeme)}
 	}
 	return nil

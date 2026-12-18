@@ -105,7 +105,21 @@ func (i *Interpreter) executeStatement(st ast.Statement) error {
 func (i *Interpreter) execClassStmt(st *ast.ClassStatement) error {
 	i.currentEnv.Declare(st.Name.Lexeme)
 
-	class := NewClass(st.Name.Lexeme, make(map[string]loxFunction), make(map[string]loxFunction))
+	var superclass *loxClass
+
+	if st.Superclass != nil {
+		value, err := i.evaluateExpression(st.Superclass)
+		if err != nil {
+			return err
+		}
+		var ok bool
+		superclass, ok = value.(*loxClass)
+		if !ok {
+			return RuntimeError{Token: st.Superclass.Name, Msg: "Superclass must be a class."}
+		}
+	}
+
+	class := NewClass(st.Name.Lexeme, make(map[string]loxFunction), make(map[string]loxFunction), superclass)
 	side := func(static bool) *loxClass {
 		if static {
 			return class.loxInstance.class
@@ -117,7 +131,13 @@ func (i *Interpreter) execClassStmt(st *ast.ClassStatement) error {
 	}
 	for _, method := range st.Methods {
 		isInitializer := !method.IsStatic && method.Name.Lexeme == "init"
-		function := loxFunction{owner: class, closure: i.currentEnv, Name: &method.Name, Function: &method.Function, isInitializer: isInitializer}
+		function := loxFunction{
+			owner:         class,
+			closure:       i.currentEnv,
+			Name:          &method.Name,
+			Function:      &method.Function,
+			isInitializer: isInitializer,
+		}
 		target := side(method.IsStatic)
 		target.methods[method.Name.Lexeme] = function
 		target.visibility[method.Name.Lexeme] = method.Public
@@ -268,12 +288,34 @@ func (i *Interpreter) evaluateExpression(expr ast.Expression) (any, error) {
 		return i.evalGetExpr(e)
 	case *ast.SetExpression:
 		return i.evalSetExpr(e)
+	case *ast.SuperExpression:
+		return i.evalSuperExpr(e)
 	case *ast.ThisExpression:
 		return i.evalThisExpr(e)
 
 	default:
 		return nil, errors.New("invalid expression type")
 	}
+}
+
+func (i *Interpreter) evalSuperExpr(expr *ast.SuperExpression) (any, error) {
+	value, err := i.currentEnv.GetAt(i.locals[expr], "this")
+	if err != nil {
+		return nil, err
+	}
+	receiver := value.(loxObject)
+	parent := i.currentClass.superclass
+	if _, static := receiver.(*loxClass); static {
+		parent = parent.loxInstance.class
+	}
+	method, found := parent.FindMethod(expr.Method.Lexeme)
+	if !found {
+		return nil, i.error(expr.Method, fmt.Sprintf("Undefined superclass method '%s'", expr.Method.Lexeme))
+	}
+	if !parent.memberClass(expr.Method.Lexeme).visibility[expr.Method.Lexeme] {
+		return nil, i.error(expr.Method, fmt.Sprintf("Cannot access private member '%s'", expr.Method.Lexeme))
+	}
+	return method.Bind(receiver), nil
 }
 
 func (i *Interpreter) evalThisExpr(expr *ast.ThisExpression) (any, error) {
@@ -341,7 +383,7 @@ func (i *Interpreter) evalCallExpr(expr *ast.CallExpression) (any, error) {
 	}
 
 	if class, ok := callable.(*loxClass); ok {
-		if _, hasInit := class.FindMethod("init"); hasInit && i.currentClass != class && !class.visibility["init"] {
+		if init, hasInit := class.FindMethod("init"); hasInit && i.currentClass != init.owner && !init.owner.visibility["init"] {
 			return nil, i.error(expr.Paren, "Cannot access private initializer")
 		}
 	}

@@ -21,6 +21,7 @@ const (
 const (
 	notClass = iota
 	class
+	subclass
 )
 
 type Resolver struct {
@@ -94,11 +95,20 @@ func (r *Resolver) ResolveExpression(expr ast.Expression) {
 	case *ast.CallExpression:
 		r.resolveCallExpr(e)
 	case *ast.FunExpression:
-		r.resolveFunExpr(e)
+		r.resolveFunction(e, function)
 	case *ast.GetExpression:
 		r.resolveGetExpr(e)
 	case *ast.SetExpression:
 		r.resolveSetExpr(e)
+	case *ast.SuperExpression:
+		switch r.currentClass {
+		case notClass:
+			r.errors.ErrorAt(e.Keyword, "Can't use 'super' outside of a class.")
+		case class:
+			r.errors.ErrorAt(e.Keyword, "Can't use 'super' in a class with no superclass.")
+		case subclass:
+			r.resolveLocal(e, e.Keyword)
+		}
 	case *ast.ThisExpression:
 		r.resolveThisExpr(e)
 
@@ -149,7 +159,7 @@ func (r *Resolver) resolveFunStmt(s *ast.FunStatement) {
 	r.declare(s.Name)
 	r.define(s.Name)
 
-	r.resolveFunction(s, function)
+	r.resolveFunction(&s.Function, function)
 }
 
 func (r *Resolver) resolveReturnStmt(s *ast.ReturnStatement) {
@@ -173,16 +183,29 @@ func (r *Resolver) resolveClassStmt(s *ast.ClassStatement) {
 	r.declare(s.Name)
 	r.define(s.Name)
 
+	if s.Superclass != nil {
+		r.currentClass = subclass
+		if s.Name.Lexeme == s.Superclass.Name.Lexeme {
+			r.errors.ErrorAt(s.Superclass.Name, "A class can't inherit from itself.")
+		}
+
+		r.resolveVariableExpr(s.Superclass)
+	}
+
 	r.beginScope()
 	scope, _ := r.scopes.Peek()
 	scope["this"] = true
+	if r.currentClass == subclass {
+		// A super expression binds its method to this same receiver.
+		scope["super"] = true
+	}
 
 	for _, m := range s.Methods {
 		kind := method
 		if !m.IsStatic && m.Name.Lexeme == "init" {
 			kind = initializer
 		}
-		r.resolveFunction(&m, kind)
+		r.resolveFunction(&m.Function, kind)
 	}
 
 	r.endScope()
@@ -237,15 +260,6 @@ func (r *Resolver) resolveCallExpr(e *ast.CallExpression) {
 	for _, arg := range e.Arguments {
 		r.ResolveExpression(arg)
 	}
-}
-
-func (r *Resolver) resolveFunExpr(e *ast.FunExpression) {
-	enclosingFunction := r.currentFunction
-	r.currentFunction = function
-
-	r.Resolve(e.Body)
-
-	r.currentFunction = enclosingFunction
 }
 
 func (r *Resolver) resolveGetExpr(e *ast.GetExpression) {
@@ -308,18 +322,18 @@ func (r *Resolver) resolveLocal(e ast.Expression, name token.Token) {
 
 }
 
-func (r *Resolver) resolveFunction(st *ast.FunStatement, kind functionKind) {
+func (r *Resolver) resolveFunction(fn *ast.FunExpression, kind functionKind) {
 	enclosingFunction := r.currentFunction
 	r.currentFunction = kind
 
 	r.beginScope()
 
-	for _, param := range st.Function.Params {
+	for _, param := range fn.Params {
 		r.declare(param)
 		r.define(param)
 	}
 
-	r.Resolve(st.Function.Body)
+	r.Resolve(fn.Body)
 	r.endScope()
 
 	r.currentFunction = enclosingFunction

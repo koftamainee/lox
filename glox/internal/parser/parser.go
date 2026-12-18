@@ -188,6 +188,17 @@ func (p *Parser) classDeclaration() (ast.Statement, error) {
 		return nil, err
 	}
 
+	var superclass *ast.VariableExpression
+	superclass = nil
+
+	if p.match(token.Less) {
+		superclassToken, err := p.consume(token.Identifier, "Expect superclass name.")
+		if err != nil {
+			return nil, err
+		}
+		superclass = &ast.VariableExpression{Name: superclassToken}
+	}
+
 	_, err = p.consume(token.LeftBrace, "Expect '{' after class name")
 	if err != nil {
 		return nil, err
@@ -240,7 +251,7 @@ func (p *Parser) classDeclaration() (ast.Statement, error) {
 		return nil, err
 	}
 
-	return &ast.ClassStatement{Name: name, Methods: methods, Fields: fields}, nil
+	return &ast.ClassStatement{Name: name, Methods: methods, Fields: fields, Superclass: superclass}, nil
 }
 
 func (p *Parser) funDeclaration(kind string) (ast.Statement, error) {
@@ -763,6 +774,18 @@ func (p *Parser) finishCall(callee ast.Expression) (ast.Expression, error) {
 }
 
 func (p *Parser) primary() (ast.Expression, error) {
+	if p.match(token.Super) {
+		super := p.previous()
+		_, err := p.consume(token.Dot, "Expect '.' after 'super'")
+		if err != nil {
+			return nil, err
+		}
+		method, err := p.consume(token.Identifier, "Expect superclass method name")
+		if err != nil {
+			return nil, err
+		}
+		return &ast.SuperExpression{Keyword: super, Method: method}, nil
+	}
 	if p.match(token.This) {
 		return &ast.ThisExpression{Keyword: p.previous()}, nil
 	}

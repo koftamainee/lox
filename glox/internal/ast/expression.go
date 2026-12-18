@@ -72,6 +72,11 @@ type ThisExpression struct {
 	Keyword token.Token
 }
 
+type SuperExpression struct {
+	Keyword token.Token
+	Method  token.Token
+}
+
 func (e *BinaryExpression) expressionImpl()      {}
 func (e *GroupingExpression) expressionImpl()    {}
 func (e *LiteralExpression) expressionImpl()     {}
@@ -85,3 +90,4 @@ func (e *FunExpression) expressionImpl()         {}
 func (e *GetExpression) expressionImpl()         {}
 func (e *SetExpression) expressionImpl()         {}
 func (e *ThisExpression) expressionImpl()        {}
+func (e *SuperExpression) expressionImpl()        {}

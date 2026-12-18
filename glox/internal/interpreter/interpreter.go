@@ -25,6 +25,7 @@ type Interpreter struct {
 	errors errrp.ErrorReporter
 
 	globals    *environment.Environment
+	locals     map[ast.Expression]int
 	currentEnv *environment.Environment
 }
 
@@ -34,8 +35,13 @@ func New(errors errrp.ErrorReporter) Interpreter {
 	return Interpreter{
 		errors:     errors,
 		globals:    globals,
+		locals:     make(map[ast.Expression]int),
 		currentEnv: globals,
 	}
+}
+
+func (i *Interpreter) Resolve(e ast.Expression, depth int) {
+	i.locals[e] = depth
 }
 
 func (i *Interpreter) Interpret(statements []ast.Statement) {
@@ -293,29 +299,56 @@ func (i *Interpreter) evalAssignmentExpr(expr *ast.AssignmentExpression) (any, e
 	if err != nil {
 		return nil, err
 	}
-	err = i.currentEnv.Assign(expr.Name, value)
-	if err != nil {
-		if errors.Is(err, environment.ErrUndeclared) {
-			return nil, i.error(expr.Name, "Variable is undeclared")
-		}
-		return nil, err
-	}
 
-	return value, nil
+	distance, local := i.locals[expr]
+	if local {
+		err = i.currentEnv.AssignAt(distance, expr.Name, value)
+		if err != nil {
+			if errors.Is(err, environment.ErrUndeclared) {
+				return nil, i.error(expr.Name, "Variable is undeclared")
+			}
+			return nil, err
+		}
+		return value, nil
+	} else {
+		err = i.globals.Assign(expr.Name, value)
+		if err != nil {
+			if errors.Is(err, environment.ErrUndeclared) {
+				return nil, i.error(expr.Name, "Variable is undeclared")
+			}
+			return nil, err
+		}
+
+		return value, nil
+	}
 }
 
 func (i *Interpreter) evalVariableExpr(expr *ast.VariableExpression) (any, error) {
-	value, err := i.currentEnv.Get(expr.Name)
+	return i.lookUpVariable(expr.Name, expr)
+}
+
+func (i *Interpreter) resolveLookUpErrors(err error, expr *ast.VariableExpression) error {
 	if err != nil {
 		if errors.Is(err, environment.ErrUndefined) {
-			return nil, i.error(expr.Name, "Accessing undefined variable. Please assign value to it")
+			return i.error(expr.Name, "Accessing undefined variable. Please assign value to it")
 		} else if errors.Is(err, environment.ErrUndeclared) {
-			return nil, i.error(expr.Name, "Accessing undeclared variable.")
+			return i.error(expr.Name, "Accessing undeclared variable.")
 		}
 		// NOTE(koftamainee): propagating all possible internal errors
-		return nil, err
+		return err
 	}
-	return value, nil
+	return nil
+}
+
+func (i *Interpreter) lookUpVariable(name token.Token, expr ast.Expression) (any, error) {
+	distance, local := i.locals[expr]
+	if local {
+		value, err := i.currentEnv.GetAt(distance, name.Lexeme)
+		return value, i.resolveLookUpErrors(err, expr.(*ast.VariableExpression))
+	} else {
+		value, err := i.globals.Get(name)
+		return value, i.resolveLookUpErrors(err, expr.(*ast.VariableExpression))
+	}
 }
 
 func (i *Interpreter) evalLiteralExpr(expr *ast.LiteralExpression) (any, error) {

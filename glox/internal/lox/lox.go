@@ -7,6 +7,7 @@ import (
 	"github.com/koftamainee/lox/glox/internal/interpreter"
 	"github.com/koftamainee/lox/glox/internal/lexer"
 	"github.com/koftamainee/lox/glox/internal/parser"
+	"github.com/koftamainee/lox/glox/internal/resolver"
 	"github.com/koftamainee/lox/glox/internal/token"
 )
 
@@ -40,6 +41,13 @@ func (l *Lox) Run(bytes string) {
 
 	parse := parser.New(tokens, l.ErrorReporter)
 	statements := parse.Parse()
+
+	if l.ErrorReporter.HadError {
+		return
+	}
+
+	resolver := resolver.New(l.interpreter, l.ErrorReporter)
+	resolver.Resolve(statements)
 
 	if l.ErrorReporter.HadError {
 		return

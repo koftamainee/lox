@@ -50,6 +50,20 @@ func (e *Environment) Assign(name token.Token, value any) error {
 	return nil
 }
 
+func (e *Environment) AssignAt(distance int, name token.Token, value any) error {
+	env := e.ancestor(distance)
+	v, ok := env.values[name.Lexeme]
+	if !ok {
+		return ErrUndeclared
+	}
+
+	v.IsInitialized = true
+	v.Value = value
+	env.values[name.Lexeme] = v
+
+	return nil
+}
+
 func (e *Environment) Get(name token.Token) (any, error) {
 	v, ok := e.values[name.Lexeme]
 	if !ok {
@@ -63,4 +77,26 @@ func (e *Environment) Get(name token.Token) (any, error) {
 	}
 
 	return v.Value, nil
+}
+
+func (e *Environment) GetAt(distance int, name string) (any, error) {
+	v, ok := e.ancestor(distance).values[name]
+	if !ok {
+		return nil, ErrUndeclared
+	}
+
+	if !v.IsInitialized {
+		return nil, ErrUndefined
+	}
+
+	return v.Value, nil
+}
+
+func (e *Environment) ancestor(distance int) *Environment {
+	env := e
+	for i := 0; i < distance; i++ {
+		env = env.enclosing
+	}
+
+	return env
 }

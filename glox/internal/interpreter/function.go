@@ -15,6 +15,7 @@ import (
 // }
 
 type loxFunction struct {
+	owner         *loxClass
 	closure       *environment.Environment
 	Name          *token.Token
 	Function      *ast.FunExpression
@@ -22,6 +23,9 @@ type loxFunction struct {
 }
 
 func (f *loxFunction) Call(interpreter *Interpreter, args []any) (any, error) {
+	previous := interpreter.currentClass
+	interpreter.currentClass = f.owner
+	defer func() { interpreter.currentClass = previous }()
 	env := environment.New(f.closure)
 
 	for i, param := range f.Function.Params {
@@ -46,10 +50,12 @@ func (f *loxFunction) Call(interpreter *Interpreter, args []any) (any, error) {
 	return nil, nil // returns nothing, no errors
 }
 
-func (f *loxFunction) Bind(object *loxInstance) *loxFunction {
+func (f *loxFunction) Bind(object loxObject) *loxFunction {
 	env := environment.New(f.closure)
 	env.Define("this", object)
-	return &loxFunction{Name: f.Name, Function: f.Function, closure: env, isInitializer: f.isInitializer}
+	bound := *f
+	bound.closure = env
+	return &bound
 }
 
 func (f *loxFunction) Arity() int {

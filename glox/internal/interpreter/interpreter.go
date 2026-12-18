@@ -22,7 +22,8 @@ func (e RuntimeError) Error() string {
 }
 
 type Interpreter struct {
-	errors errrp.ErrorReporter
+	currentClass *loxClass
+	errors       errrp.ErrorReporter
 
 	globals    *environment.Environment
 	locals     map[ast.Expression]int
@@ -104,14 +105,23 @@ func (i *Interpreter) executeStatement(st ast.Statement) error {
 func (i *Interpreter) execClassStmt(st *ast.ClassStatement) error {
 	i.currentEnv.Declare(st.Name.Lexeme)
 
-	methods := make(map[string]loxFunction)
-	for _, method := range st.Methods {
-		isInitializer := method.Name.Lexeme == "init"
-		function := loxFunction{closure: i.currentEnv, Name: &method.Name, Function: &method.Function, isInitializer: isInitializer}
-		methods[method.Name.Lexeme] = function
+	class := NewClass(st.Name.Lexeme, make(map[string]loxFunction), make(map[string]loxFunction))
+	side := func(static bool) *loxClass {
+		if static {
+			return class.loxInstance.class
+		}
+		return class
 	}
-
-	class := NewClass(st.Name.Lexeme, methods)
+	for _, field := range st.Fields {
+		side(field.IsStatic).visibility[field.Name.Lexeme] = field.Public
+	}
+	for _, method := range st.Methods {
+		isInitializer := !method.IsStatic && method.Name.Lexeme == "init"
+		function := loxFunction{owner: class, closure: i.currentEnv, Name: &method.Name, Function: &method.Function, isInitializer: isInitializer}
+		target := side(method.IsStatic)
+		target.methods[method.Name.Lexeme] = function
+		target.visibility[method.Name.Lexeme] = method.Public
+	}
 
 	i.currentEnv.Define(st.Name.Lexeme, class)
 	return nil
@@ -134,7 +144,7 @@ func (i *Interpreter) execReturnStmt(st *ast.ReturnStatement) error {
 }
 
 func (i *Interpreter) execFunStmt(st *ast.FunStatement) error {
-	function := &loxFunction{closure: i.currentEnv, Name: &st.Name, Function: &st.Function, isInitializer: false}
+	function := &loxFunction{owner: i.currentClass, closure: i.currentEnv, Name: &st.Name, Function: &st.Function, isInitializer: false}
 	i.currentEnv.Define(st.Name.Lexeme, function)
 	return nil
 }
@@ -276,7 +286,7 @@ func (i *Interpreter) evalSetExpr(expr *ast.SetExpression) (any, error) {
 		return nil, err
 	}
 
-	instance, ok := object.(*loxInstance)
+	instance, ok := object.(loxObject)
 	if !ok {
 		return nil, RuntimeError{Token: expr.Name, Msg: "Only instances have fields."}
 	}
@@ -286,7 +296,9 @@ func (i *Interpreter) evalSetExpr(expr *ast.SetExpression) (any, error) {
 		return nil, err
 	}
 
-	instance.Set(expr.Name, value)
+	if err := instance.Set(expr.Name, value, i.currentClass); err != nil {
+		return nil, err
+	}
 	return value, nil
 }
 
@@ -296,16 +308,16 @@ func (i *Interpreter) evalGetExpr(expr *ast.GetExpression) (any, error) {
 		return nil, err
 	}
 
-	instance, ok := object.(*loxInstance)
+	instance, ok := object.(loxObject)
 	if !ok {
 		return nil, RuntimeError{Token: expr.Name, Msg: "Only instances have properties"}
 	}
 
-	return instance.Get(expr.Name)
+	return instance.Get(expr.Name, i.currentClass)
 }
 
 func (i *Interpreter) evalFunExpr(expr *ast.FunExpression) (any, error) {
-	return &loxFunction{closure: i.currentEnv, Name: nil, Function: expr, isInitializer: false}, nil
+	return &loxFunction{owner: i.currentClass, closure: i.currentEnv, Name: nil, Function: expr, isInitializer: false}, nil
 }
 
 func (i *Interpreter) evalCallExpr(expr *ast.CallExpression) (any, error) {
@@ -328,6 +340,11 @@ func (i *Interpreter) evalCallExpr(expr *ast.CallExpression) (any, error) {
 		return nil, i.error(expr.Paren, "Expected Object to be LoxCallable")
 	}
 
+	if class, ok := callable.(*loxClass); ok {
+		if _, hasInit := class.FindMethod("init"); hasInit && i.currentClass != class && !class.visibility["init"] {
+			return nil, i.error(expr.Paren, "Cannot access private initializer")
+		}
+	}
 	expectedArgs := callable.Arity()
 	gotArgs := len(args)
 

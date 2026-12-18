@@ -6,6 +6,11 @@ import (
 	"github.com/koftamainee/lox/glox/internal/token"
 )
 
+type loxObject interface {
+	Get(token.Token, *loxClass) (any, error)
+	Set(token.Token, any, *loxClass) error
+}
+
 type loxInstance struct {
 	class *loxClass
 
@@ -20,20 +25,41 @@ func (i *loxInstance) String() string {
 	return fmt.Sprintf("%s instance", i.class.name)
 }
 
-func (i *loxInstance) Get(name token.Token) (any, error) {
+func (i *loxInstance) Get(name token.Token, caller *loxClass) (any, error) {
+	return i.getProperty(name, i, caller)
+}
+
+func (i *loxInstance) getProperty(name token.Token, receiver loxObject, caller *loxClass) (any, error) {
+	if err := i.checkAccess(name, caller); err != nil {
+		return nil, err
+	}
 	property, ok := i.fields[name.Lexeme]
 	if !ok {
 		method, ok := i.class.FindMethod(name.Lexeme)
 		if ok {
-			return method.Bind(i), nil
+			return method.Bind(receiver), nil
 		}
 
+		if _, declared := i.class.visibility[name.Lexeme]; declared {
+			return nil, nil
+		}
 		return nil, RuntimeError{Token: name, Msg: fmt.Sprintf("Undefined property '%s'", name.Lexeme)}
 	}
 
 	return property, nil
 }
 
-func (i *loxInstance) Set(name token.Token, value any) {
+func (i *loxInstance) Set(name token.Token, value any, caller *loxClass) error {
+	if err := i.checkAccess(name, caller); err != nil {
+		return err
+	}
 	i.fields[name.Lexeme] = value
+	return nil
+}
+
+func (i *loxInstance) checkAccess(name token.Token, caller *loxClass) error {
+	if caller != i.class.owner && !i.class.visibility[name.Lexeme] {
+		return RuntimeError{Token: name, Msg: fmt.Sprintf("Cannot access private member '%s'", name.Lexeme)}
+	}
+	return nil
 }

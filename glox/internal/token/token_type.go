@@ -43,6 +43,7 @@ const (
 	If     Type = "IF"
 	Nil    Type = "NIL"
 	Or     Type = "OR"
+	Pub    Type = "PUB"
 	Print  Type = "PRINT"
 	Return Type = "RETURN"
 	Super  Type = "SUPER"

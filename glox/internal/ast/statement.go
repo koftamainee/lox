@@ -20,6 +20,8 @@ type VarStatement struct {
 }
 
 type FunStatement struct {
+	Public   bool
+	IsStatic bool
 	Name     token.Token
 	Function FunExpression
 }
@@ -46,7 +48,13 @@ type ReturnStatement struct {
 	Value         Expression
 }
 
+type FieldDeclaration struct {
+	Name             token.Token
+	IsStatic, Public bool
+}
+
 type ClassStatement struct {
+	Fields  []FieldDeclaration
 	Name    token.Token
 	Methods []FunStatement
 }
@@ -60,4 +68,4 @@ func (e *WhileStatement) statementImpl()      {}
 func (e *BreakStatement) statementImpl()      {}
 func (e *FunStatement) statementImpl()        {}
 func (e *ReturnStatement) statementImpl()     {}
-func (e *ClassStatement) statementImpl()     {}
+func (e *ClassStatement) statementImpl()      {}

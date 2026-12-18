@@ -1,14 +1,30 @@
 package interpreter
 
-import "fmt"
+import (
+	"fmt"
+	"github.com/koftamainee/lox/glox/internal/token"
+)
 
 type loxClass struct {
-	name    string
-	methods map[string]loxFunction
+	*loxInstance
+	owner      *loxClass
+	visibility map[string]bool
+	name       string
+	methods    map[string]loxFunction
 }
 
-func NewClass(name string, methods map[string]loxFunction) *loxClass {
-	return &loxClass{name: name, methods: methods}
+func NewClass(name string, methods, staticMethods map[string]loxFunction) *loxClass {
+	metaclass := &loxClass{name: name + " metaclass", methods: staticMethods}
+	class := &loxClass{loxInstance: NewInstance(metaclass), name: name, methods: methods}
+	for _, side := range []*loxClass{class, metaclass} {
+		side.owner = class
+		side.visibility = make(map[string]bool)
+	}
+	return class
+}
+
+func (c *loxClass) Get(name token.Token, caller *loxClass) (any, error) {
+	return c.getProperty(name, c, caller)
 }
 
 func (c *loxClass) FindMethod(name string) (loxFunction, bool) {

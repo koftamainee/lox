@@ -179,7 +179,7 @@ func (r *Resolver) resolveClassStmt(s *ast.ClassStatement) {
 
 	for _, m := range s.Methods {
 		kind := method
-		if m.Name.Lexeme == "init" {
+		if !m.IsStatic && m.Name.Lexeme == "init" {
 			kind = initializer
 		}
 		r.resolveFunction(&m, kind)

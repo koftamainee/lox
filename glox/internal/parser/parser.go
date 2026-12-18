@@ -193,15 +193,45 @@ func (p *Parser) classDeclaration() (ast.Statement, error) {
 		return nil, err
 	}
 
-	var methods = make([]ast.FunStatement, 0)
+	var methods []ast.FunStatement
+	var fields []ast.FieldDeclaration
+	names := map[bool]map[string]bool{false: {}, true: {}}
+	register := func(name token.Token, static bool) error {
+		if names[static][name.Lexeme] {
+			return p.error(name, "Duplicate class member")
+		}
+		names[static][name.Lexeme] = true
+		return nil
+	}
 
 	for !p.check(token.RightBrace) && !p.isAtEnd() {
+		public := p.match(token.Pub)
+		isStatic := p.match(token.Class)
+		if p.match(token.Var) || (p.check(token.Identifier) && p.Tokens[p.current+1].TokenType == token.Semicolon) {
+			name, err := p.consume(token.Identifier, "Expect field name")
+			if err != nil {
+				return nil, err
+			}
+			if _, err := p.consume(token.Semicolon, "Expect semicolon after field"); err != nil {
+				return nil, err
+			}
+			if err := register(name, isStatic); err != nil {
+				return nil, err
+			}
+			fields = append(fields, ast.FieldDeclaration{Name: name, IsStatic: isStatic, Public: public})
+			continue
+		}
 		function, err := p.funDeclaration("method")
 		if err != nil {
 			p.sync()
 			continue // continue scanning for the functions
 		}
 		method := function.(*ast.FunStatement)
+		if err := register(method.Name, isStatic); err != nil {
+			return nil, err
+		}
+		method.Public = public
+		method.IsStatic = isStatic
 		methods = append(methods, *method)
 	}
 
@@ -210,7 +240,7 @@ func (p *Parser) classDeclaration() (ast.Statement, error) {
 		return nil, err
 	}
 
-	return &ast.ClassStatement{Name: name, Methods: methods}, nil
+	return &ast.ClassStatement{Name: name, Methods: methods, Fields: fields}, nil
 }
 
 func (p *Parser) funDeclaration(kind string) (ast.Statement, error) {

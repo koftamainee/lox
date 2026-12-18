@@ -1,0 +1,22 @@
+class Cake {
+  var flavor;
+  pub var label;
+
+  pub init() {
+    var adjective = "delicious";
+    this.flavor = "German chocolate";
+    print "The " + this.description() + " cake is " + adjective + "!";
+  }
+
+  description() {
+    return this.flavor;
+  }
+
+  pub class bake() {
+    return Cake();
+  }
+}
+
+var cake = Cake.bake();
+cake.label = "Birthday";
+print cake.label;

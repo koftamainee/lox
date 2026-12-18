@@ -12,6 +12,7 @@ var keywords = map[string]token.Type{
 	"if":     token.If,
 	"nil":    token.Nil,
 	"or":     token.Or,
+	"pub":    token.Pub,
 	"print":  token.Print,
 	"return": token.Return,
 	"super":  token.Super,
